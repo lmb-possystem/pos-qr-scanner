@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QR在庫・販売POS（豊中）</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --text: #181a1f;
+      --muted: #666c78;
+      --line: #e3e6ec;
+      --accent: #111317;
+      --accent-text: #ffffff;
+      --danger: #c62828;
+      --ok: #1b6e3f;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      background: var(--accent);
+      color: var(--accent-text);
+      padding: 14px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .store-badge {
+      background: #ffffff;
+      color: #111317;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      letter-spacing: 0.04em;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+    }
+    .btn {
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--accent);
+      color: var(--accent-text);
+      border-color: var(--accent);
+    }
+    .btn-sm { padding: 5px 9px; font-size: 12px; }
+    .container {
+      max-width: 960px;
+      margin: 18px auto;
+      padding: 0 14px 48px;
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 16px;
+    }
+    @media (max-width: 820px) {
+      .container { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    #qr-reader {
+      width: 100%;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #000;
+      min-height: 220px;
+    }
+    .row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    select, input[type="text"], input[type="number"] {
+      width: 100%;
+      padding: 9px 10px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      font-size: 14px;
+      background: #fff;
+    }
+    .field { margin-top: 10px; }
+    .field label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+    .cart-list {
+      border-top: 1px solid var(--line);
+      margin-top: 10px;
+    }
+    .cart-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--line);
+      font-size: 13px;
+    }
+    .cart-meta { color: var(--muted); font-size: 12px; }
+    .qty-box { display: flex; align-items: center; gap: 6px; }
+    .total-box {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 2px solid var(--line);
+      font-weight: 700;
+    }
+    .total-price { font-size: 20px; }
+    .status {
+      margin-top: 10px;
+      font-size: 13px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      display: none;
+    }
+    .status.ok { display: block; background: #e8f5ee; color: var(--ok); }
+    .status.err { display: block; background: #fdecea; color: var(--danger); }
+    .muted { color: var(--muted); font-size: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand-wrap">
+      <span class="store-badge">豊中</span>
+      <h1>QR在庫・販売POS</h1>
+    </div>
+    <button class="btn" id="reloadBtn" onclick="loadProducts()">在庫更新</button>
+  </header>
+
+  <div class="container">
+    <div>
+      <div class="card">
+        <h2>1. QRコード読み取り</h2>
+        <div id="qr-reader"></div>
+        <div class="row">
+          <button class="btn btn-primary" id="startCamBtn" onclick="startCamera()">カメラ開始</button>
+          <button class="btn" id="stopCamBtn" onclick="stopCamera()" disabled>カメラ停止</button>
+        </div>
+        <div id="scanResult" class="muted" style="margin-top:8px;">カメラを開始して商品ラベルのQRをかざしてください。</div>
+
+        <div class="field">
+          <label for="manualSelect">または商品を選択して追加（管理ID順）</label>
+          <select id="manualSelect">
+            <option value="">読み込み中...</option>
+          </select>
+        </div>
+        <div class="row">
+          <button class="btn" onclick="addSelectedProduct()">選択した商品を追加</button>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <h2>2. 選択リスト・売上確定</h2>
+        <div id="cartList" class="cart-list">
+          <div class="muted" style="padding:14px 0;">商品が選択されていません。</div>
+        </div>
+
+        <div class="total-box">
+          <span>合計金額（税込）</span>
+          <span class="total-price" id="totalAmount">¥0</span>
+        </div>
+
+        <div class="field">
+          <label for="staffName">担当者名（必須）</label>
+          <input type="text" id="staffName" placeholder="例：崎浜" />
+        </div>
+        <div class="field">
+          <label for="memo">用途・備考（必須）</label>
+          <input type="text" id="memo" placeholder="例：店頭販売 / 顧客お渡し など" />
+        </div>
+
+        <div class="row" style="margin-top:14px;">
+          <button class="btn btn-primary" id="submitBtn" style="flex:1;" onclick="submitSale()">売上を確定する</button>
+          <button class="btn" onclick="clearCart()">クリア</button>
+        </div>
+
+        <div id="statusMsg" class="status"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORE_NAME = '豊中';
+    const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbyzboyHU9h5OK8_EZHj2ZMDgueLc2K_33zYkLHIQDUsxIjrXV_2iIC8AlGRZp0emzbO6g/exec';
+
+    let products = [];
+    let cart = [];
+    let html5QrCode = null;
+    let lastScannedText = '';
+    let lastScanTime = 0;
+
+    function formatYen(num) {
+      return '¥' + (Number(num) || 0).toLocaleString('ja-JP');
+    }
+
+    function showStatus(msg, isError) {
+      const el = document.getElementById('statusMsg');
+      el.textContent = msg;
+      el.className = 'status ' + (isError ? 'err' : 'ok');
+    }
+
+    function hideStatus() {
+      const el = document.getElementById('statusMsg');
+      el.className = 'status';
+      el.textContent = '';
+    }
+
+    async function loadProducts() {
+      const select = document.getElementById('manualSelect');
+      select.innerHTML = '<option value="">読み込み中...</option>';
+      try {
+        const res = await fetch(GAS_API_URL);
+        const data = await res.json();
+        if (!data.success) throw new Error(data.message || '商品取得に失敗しました');
+        products = data.products || [];
+        renderProductSelect();
+      } catch (err) {
+        select.innerHTML = '<option value="">取得エラー</option>';
+        showStatus('[' + STORE_NAME + '] 商品データの読み込みに失敗しました: ' + err.message, true);
+      }
+    }
+
+    function renderProductSelect() {
+      const select = document.getElementById('manualSelect');
+      if (products.length === 0) {
+        select.innerHTML = '<option value="">登録商品がありません</option>';
+        return;
+      }
+      select.innerHTML = '<option value="">-- 商品を選択 --</option>' + products.map(p => {
+        const sizeText = p.size ? ` / ${p.size}` : '';
+        return `<option value="${p.uid}">[${p.uid}] ${p.name}${sizeText}（残${p.stock}・${formatYen(p.price)}）</option>`;
+      }).join('');
+    }
+
+    function addSelectedProduct() {
+      const uid = document.getElementById('manualSelect').value;
+      if (!uid) return;
+      const prod = products.find(p => p.uid === uid);
+      if (prod) addToCart(prod);
+    }
+
+    function parseQrText(decodedText) {
+      const text = String(decodedText || '').trim();
+      if (!text) return null;
+      if (text.includes('|')) {
+        const [idPart, uidPart] = text.split('|');
+        return { id: (idPart || '').trim(), uid: (uidPart || '').trim() };
+      }
+      return { id: text, uid: text };
+    }
+
+    function onScanSuccess(decodedText) {
+      const now = Date.now();
+      if (decodedText === lastScannedText && now - lastScanTime < 1500) return;
+      lastScannedText = decodedText;
+      lastScanTime = now;
+
+      const parsed = parseQrText(decodedText);
+      const found =
+        products.find(p => p.uid === parsed.uid) ||
+        products.find(p => p.id === parsed.id && p.stock > 0) ||
+        products.find(p => p.id === parsed.id);
+
+      const scanEl = document.getElementById('scanResult');
+      if (!found) {
+        scanEl.textContent = `未登録のQRコードです: ${decodedText}`;
+        return;
+      }
+      scanEl.textContent = `読み取り完了: [${found.uid}] ${found.name}`;
+      addToCart(found);
+    }
+
+    async function startCamera() {
+      if (!html5QrCode) {
+        html5QrCode = new Html5Qrcode('qr-reader');
+      }
+      try {
+        await html5QrCode.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 200, height: 200 } },
+          onScanSuccess
+        );
+        document.getElementById('startCamBtn').disabled = true;
+        document.getElementById('stopCamBtn').disabled = false;
+      } catch (err) {
+        showStatus('カメラを起動できませんでした: ' + err.message, true);
+      }
+    }
+
+    async function stopCamera() {
+      if (html5QrCode && html5QrCode.isScanning) {
+        await html5QrCode.stop();
+      }
+      document.getElementById('startCamBtn').disabled = false;
+      document.getElementById('stopCamBtn').disabled = true;
+    }
+
+    function addToCart(prod) {
+      hideStatus();
+      if (prod.stock <= 0) {
+        showStatus(`「${prod.name}（${prod.uid}）」は現在庫が0です。`, true);
+        return;
+      }
+      const existing = cart.find(item => item.uid === prod.uid);
+      if (existing) {
+        if (existing.qty + 1 > prod.stock) {
+          showStatus(`「${prod.name}（${prod.uid}）」は残り${prod.stock}点まで選択可能です。`, true);
+          return;
+        }
+        existing.qty += 1;
+      } else {
+        cart.push({
+          uid: prod.uid,
+          id: prod.id,
+          name: prod.name,
+          size: prod.size,
+          price: prod.price,
+          category: prod.category,
+          maxStock: prod.stock,
+          qty: 1
+        });
+      }
+      renderCart();
+    }
+
+    function changeQty(uid, delta) {
+      const item = cart.find(i => i.uid === uid);
+      if (!item) return;
+      const nextQty = item.qty + delta;
+      if (nextQty <= 0) {
+        cart = cart.filter(i => i.uid !== uid);
+      } else if (nextQty > item.maxStock) {
+        showStatus(`「${item.name}」は残り${item.maxStock}点までです。`, true);
+        return;
+      } else {
+        item.qty = nextQty;
+      }
+      renderCart();
+    }
+
+    function clearCart() {
+      cart = [];
+      hideStatus();
+      renderCart();
+    }
+
+    function renderCart() {
+      const listEl = document.getElementById('cartList');
+      const totalEl = document.getElementById('totalAmount');
+
+      if (cart.length === 0) {
+        listEl.innerHTML = '<div class="muted" style="padding:14px 0;">商品が選択されていません。</div>';
+        totalEl.textContent = '¥0';
+        return;
+      }
+
+      let total = 0;
+      listEl.innerHTML = cart.map(item => {
+        const sub = item.price * item.qty;
+        total += sub;
+        const sizeLabel = item.size ? ` / ${item.size}` : '';
+        return `
+          <div class="cart-item">
+            <div>
+              <div><strong>${item.name}</strong>${sizeLabel}</div>
+              <div class="cart-meta">管理ID: ${item.uid} ｜ ${formatYen(item.price)} × ${item.qty} = ${formatYen(sub)}</div>
+            </div>
+            <div class="qty-box">
+              <button class="btn btn-sm" onclick="changeQty('${item.uid}', -1)">-</button>
+              <span>${item.qty}</span>
+              <button class="btn btn-sm" onclick="changeQty('${item.uid}', 1)">+</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      totalEl.textContent = formatYen(total);
+    }
+
+    async function submitSale() {
+      hideStatus();
+      const staffName = document.getElementById('staffName').value.trim();
+      const memo = document.getElementById('memo').value.trim();
+
+      if (!staffName) {
+        showStatus('担当者名を入力してください。', true);
+        return;
+      }
+      if (!memo) {
+        showStatus('用途・備考を入力してください。', true);
+        return;
+      }
+      if (cart.length === 0) {
+        showStatus('商品が選択されていません。', true);
+        return;
+      }
+
+      const submitBtn = document.getElementById('submitBtn');
+      submitBtn.disabled = true;
+
+      try {
+        const res = await fetch(GAS_API_URL, {
+          method: 'POST',
+          body: JSON.stringify({
+            cartItems: cart,
+            staffName: staffName,
+            memo: memo
+          })
+        });
+        const data = await res.json();
+        if (!data.success) throw new Error(data.message || '登録に失敗しました');
+
+        showStatus(`[${STORE_NAME}] 売上を確定しました（伝票番号: ${data.receiptNo}）`, false);
+        cart = [];
+        renderCart();
+        await loadProducts();
+      } catch (err) {
+        showStatus('売上確定エラー: ' + err.message, true);
+      } finally {
+        submitBtn.disabled = false;
+      }
+    }
+
+    loadProducts();
+  </script>
+</body>
+</html>
