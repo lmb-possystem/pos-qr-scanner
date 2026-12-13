@@ -288,11 +288,11 @@
 
           <div class="field">
             <label for="staffName">担当者名（必須）</label>
-            <input type="text" id="staffName" placeholder="例：崎浜" />
+            <input type="text" id="staffName" required placeholder="担当者名を入力（必須）" />
           </div>
           <div class="field">
             <label for="memo">用途・備考（必須）</label>
-            <input type="text" id="memo" placeholder="例：店頭販売 / 顧客お渡し など" />
+            <input type="text" id="memo" required placeholder="例：SR販売/〇〇様、イベント/鈴鹿、〇〇様へ贈答 etc.（必須）" />
           </div>
 
           <div class="row" style="margin-top:14px;">
@@ -617,15 +617,19 @@
 
     async function submitSale() {
       hideStatus();
-      const staffName = document.getElementById('staffName').value.trim();
-      const memo = document.getElementById('memo').value.trim();
+      const staffInput = document.getElementById('staffName');
+      const memoInput = document.getElementById('memo');
+      const staffName = staffInput.value.trim();
+      const memo = memoInput.value.trim();
 
       if (!staffName) {
-        showStatus('担当者名を入力してください。', true);
+        showStatus('担当者名を入力してください（必須）。', true);
+        staffInput.focus();
         return;
       }
       if (!memo) {
-        showStatus('用途・備考を入力してください。', true);
+        showStatus('用途・備考を入力してください（必須）。', true);
+        memoInput.focus();
         return;
       }
       if (cart.length === 0) {
